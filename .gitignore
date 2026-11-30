@@ -1,0 +1,8 @@
+.venv/
+.airflow/
+.iceberg/
+__pycache__/
+.env
+.env.*
+GLUE_ICEBERG.md
+INSTRUCTOR.md

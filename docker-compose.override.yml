@@ -1,0 +1,7 @@
+services:
+  scheduler:
+    volumes:
+      - day1_iceberg:/usr/local/airflow/.iceberg
+
+volumes:
+  day1_iceberg:

@@ -1,0 +1,5 @@
+pyiceberg[pyarrow,sql-sqlite]==0.12.0
+# SQLAlchemy 2.1 breaks the sqlalchemy-utils version in Airflow 3.1.0's constraints.
+SQLAlchemy>=2.0.18,<2.1
+snowflake-connector-python==4.8.1
+requests>=2.32.4,<3

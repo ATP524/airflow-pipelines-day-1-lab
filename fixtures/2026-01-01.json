@@ -1,0 +1,8 @@
+{
+  "lessons": [
+    {"lesson_id": 101, "program_id": 10, "title": "Scheduling"},
+    {"lesson_id": 102, "program_id": 10, "title": "Retries"},
+    {"lesson_id": 201, "program_id": 20, "title": "Partitions"},
+    {"lesson_id": 101, "program_id": 10, "title": "Scheduling"}
+  ]
+}

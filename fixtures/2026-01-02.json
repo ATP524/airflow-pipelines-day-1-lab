@@ -1,0 +1,7 @@
+{
+  "lessons": [
+    {"lesson_id": 101, "program_id": 10, "title": "Scheduling"},
+    {"lesson_id": 103, "program_id": 10, "title": "Backfills"},
+    {"lesson_id": 301, "program_id": 30, "title": "Catalogs"}
+  ]
+}
