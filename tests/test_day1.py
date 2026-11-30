@@ -1,39 +1,56 @@
-"""Real local Iceberg and SQL logic checks; DuckDB is not Snowflake integration."""
+"""Local tests for Snowflake connection settings and warehouse SQL."""
 import os
-import tempfile
 import unittest
 from datetime import date, timedelta
 from unittest.mock import patch
 
-from dataexpert_day1.capture import capture, normalize, read_capture, source_payload
-from dataexpert_day1.warehouse import publish
+from dataexpert_day1.warehouse import connect, publish
 
 D1 = date(2026, 1, 1)
 D2 = D1 + timedelta(days=1)
 D3 = D2 + timedelta(days=1)
 
 
-class CaptureTests(unittest.TestCase):
-    def test_duplicate_and_conflict(self):
-        payload = source_payload("fixture", D1)
-        self.assertEqual([101, 102, 201], [row["lesson_id"] for row in normalize(payload)])
-        payload["lessons"][-1]["title"] = "Different"
-        with self.assertRaisesRegex(ValueError, "Conflicting"):
-            normalize(payload)
-        with self.assertRaisesRegex(ValueError, "Empty"):
-            normalize({"lessons": []})
+class WarehouseConnectionTests(unittest.TestCase):
+    config = {
+        "account": "org-account",
+        "user": "lab_user",
+        "warehouse": "lab_warehouse",
+        "database": "lab_database",
+        "schema": "lab_schema",
+        "role": "lab_role",
+    }
 
-    def test_iceberg_partitions_and_replay(self):
-        def unexpected(*_):
-            self.fail("A replay fetched from the source again")
+    def setUp(self):
+        env = {f"SNOWFLAKE_{key.upper()}": value for key, value in self.config.items()}
+        self.enterContext(patch.dict(os.environ, env, clear=True))
+        self.driver_connect = self.enterContext(patch("snowflake.connector.connect"))
 
-        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"DAY1_ICEBERG_DIR": root}):
-            self.assertEqual(capture("fixture", D1), 3)
-            original = read_capture("fixture", D1)
-            self.assertEqual(capture("fixture", D2), 3)
-            self.assertEqual(capture("fixture", D1, source=unexpected), 3)
-            self.assertEqual(read_capture("fixture", D1), original)
-            self.assertEqual({101, 103, 301}, {r["lesson_id"] for r in read_capture("fixture", D2)})
+    def test_pat_takes_precedence(self):
+        os.environ.update(SNOWFLAKE_PAT="fake-pat ", SNOWFLAKE_PASSWORD="old-password")
+        self.assertIs(connect(), self.driver_connect.return_value)
+        self.driver_connect.assert_called_once_with(
+            **self.config, password="fake-pat", paramstyle="qmark", autocommit=True
+        )
+
+    def test_blank_pat_falls_back_to_password(self):
+        os.environ.update(SNOWFLAKE_PAT=" ", SNOWFLAKE_PASSWORD="old-password")
+        connect()
+        self.driver_connect.assert_called_once_with(
+            **self.config, password="old-password", paramstyle="qmark", autocommit=True
+        )
+
+    def test_missing_credentials_point_to_onboarding(self):
+        with self.assertRaisesRegex(ValueError, r"program_id=908.*SNOWFLAKE_PAT"):
+            connect()
+        self.driver_connect.assert_not_called()
+
+    def test_missing_connection_settings_are_named(self):
+        os.environ.update(SNOWFLAKE_PAT="fake-pat", SNOWFLAKE_ROLE="")
+        del os.environ["SNOWFLAKE_ACCOUNT"]
+        with self.assertRaisesRegex(ValueError, "SNOWFLAKE_ACCOUNT, SNOWFLAKE_ROLE"):
+            connect()
+        self.driver_connect.assert_not_called()
 
 
 class WarehouseTests(unittest.TestCase):
@@ -41,7 +58,13 @@ class WarehouseTests(unittest.TestCase):
         import duckdb
 
         def rows(day):
-            return [dict(row, snapshot_date=day) for row in normalize(source_payload("fixture", day))]
+            data = {
+                D1: [(101, 10), (102, 10), (201, 20)],
+                D2: [(101, 10), (103, 10), (301, 30)],
+                D3: [(102, 10), (201, 20), (202, 20)],
+            }
+            return [dict(snapshot_date=day, lesson_id=lesson, program_id=program, title=str(lesson))
+                    for lesson, program in data[day]]
 
         class LocalConnection:
             def __init__(self, db):
@@ -67,13 +90,13 @@ class WarehouseTests(unittest.TestCase):
 
         with duckdb.connect() as db:
             conn = LocalConnection(db)
-            publish(conn, "fixture", D1, rows(D1))
+            publish(conn, D1, rows(D1))
             first = state(db)
             with self.assertRaisesRegex(ValueError, "Missing"):
-                publish(conn, "fixture", D3, rows(D3))
+                publish(conn, D3, rows(D3))
             self.assertEqual(state(db), first)
-            publish(conn, "fixture", D2, rows(D2))
-            publish(conn, "fixture", D3, rows(D3))
+            publish(conn, D2, rows(D2))
+            publish(conn, D3, rows(D3))
             expected = state(db)
             self.assertEqual(db.execute(
                 "SELECT program_id, lesson_count, added_lessons, removed_lessons "
@@ -83,8 +106,8 @@ class WarehouseTests(unittest.TestCase):
                 "SELECT program_id, lesson_count, first_seen, last_seen, days_present, lesson_days "
                 "FROM program_cumulative WHERE snapshot_date = ? ORDER BY program_id", [D3]
             ).fetchall(), [(10, 1, D1, D3, 3, 5), (20, 2, D1, D3, 2, 3), (30, 0, D2, D2, 1, 1)])
-            publish(conn, "fixture", D2, rows(D2))
+            publish(conn, D2, rows(D2))
             self.assertEqual(state(db), expected)
             with self.assertRaisesRegex(ValueError, "Lesson count or grain mismatch"):
-                publish(conn, "fixture", D2, rows(D2) * 2)
+                publish(conn, D2, rows(D2) * 2)
             self.assertEqual(state(db), expected)

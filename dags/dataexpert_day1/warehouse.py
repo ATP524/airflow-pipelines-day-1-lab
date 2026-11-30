@@ -11,16 +11,31 @@ TABLES = ("lesson_daily", "program_daily", "program_cumulative", "snapshot_days"
 def connect():
     import snowflake.connector
 
-    config = {
-        name: os.environ[f"SNOWFLAKE_{name.upper()}"]
-        for name in ("account", "user", "warehouse", "database", "schema", "role")
-    }
-    password = os.environ.get("SNOWFLAKE_PASSWORD")
-    if password:
-        config["password"] = password
-    else:
-        config["authenticator"] = "externalbrowser"
-    return snowflake.connector.connect(**config, paramstyle="qmark", autocommit=True)
+    pat = os.environ.get("SNOWFLAKE_PAT", "").strip()
+    password = pat or os.environ.get("SNOWFLAKE_PASSWORD")
+    if not password:
+        raise ValueError(
+            "Snowflake credentials are missing. Get your PAT at "
+            "https://www.dataexpert.io/onboarding?program_id=908 and set "
+            "SNOWFLAKE_PAT in your local .env, then restart Astro."
+        )
+
+    config = {}
+    missing = []
+    for name in ("account", "user", "warehouse", "database", "schema", "role"):
+        key = f"SNOWFLAKE_{name.upper()}"
+        value = os.environ.get(key, "").strip()
+        if value:
+            config[name] = value
+        else:
+            missing.append(key)
+    if missing:
+        raise ValueError(f"Set these Snowflake settings in .env: {', '.join(missing)}")
+
+    # Snowflake's Python connector accepts a PAT in the password field.
+    return snowflake.connector.connect(
+        **config, password=password, paramstyle="qmark", autocommit=True
+    )
 
 
 def setup(cursor):
@@ -58,9 +73,10 @@ def validate(cursor, mode, day, expected):
     require(cursor.fetchone()[0] == 0, "Invalid cumulative state")
 
 
-def publish(conn, mode, day, rows):
+def publish(conn, day, rows):
     require(bool(rows), "No Iceberg capture to publish")
-    require(mode in {"live", "fixture"}, "Unknown source mode")
+    # Preserve the source_mode column for existing warehouse tables and queries.
+    mode = "live"
     require(all(row["snapshot_date"] == day for row in rows), "Mixed capture dates")
     previous_day = day - timedelta(days=1)
     args = (mode, day)
