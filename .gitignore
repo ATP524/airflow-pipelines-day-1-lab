@@ -3,5 +3,6 @@
 .iceberg/
 __pycache__/
 .env
+.astro/standalone
 GLUE_ICEBERG.md
 INSTRUCTOR.md
