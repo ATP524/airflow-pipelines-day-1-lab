@@ -73,7 +73,7 @@ def validate(cursor, mode, day, expected):
     require(cursor.fetchone()[0] == 0, "Invalid cumulative state")
 
 
-def publish(conn, day, rows):
+def publish(conn, day, rows, *, daily_sql, cumulative_sql):
     require(bool(rows), "No Iceberg capture to publish")
     # Preserve the source_mode column for existing warehouse tables and queries.
     mode = "live"
@@ -107,8 +107,8 @@ def publish(conn, day, rows):
             )
             cursor.execute(f"INSERT INTO lesson_daily VALUES {placeholders}", values)
         base = (mode, day, mode, previous_day, mode, day)
-        cursor.execute((SQL / "program_daily.sql").read_text(), base)
-        cursor.execute((SQL / "program_cumulative.sql").read_text(), (*base, day, day))
+        cursor.execute(daily_sql, base)
+        cursor.execute(cumulative_sql, (*base, day, day))
         validate(cursor, mode, day, len(rows))
         cursor.execute("INSERT INTO snapshot_days VALUES (?, ?)", args)
         cursor.execute("COMMIT")

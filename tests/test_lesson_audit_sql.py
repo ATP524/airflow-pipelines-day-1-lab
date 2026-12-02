@@ -1,8 +1,12 @@
 """Exercise the audit SQL locally; Snowflake connectivity is not required."""
 import unittest
 from datetime import date
+from functools import partial
 
-from dataexpert_day1.lesson_audit_sql import day_over_day
+from dataexpert_day1.lesson_audit_sql import day_over_day as audit_snapshots
+from dataexpert_publish_analytics import LESSON_DAY_OVER_DAY_SQL
+
+day_over_day = partial(audit_snapshots, sql=LESSON_DAY_OVER_DAY_SQL)
 
 PREVIOUS = date(2026, 1, 1)
 TODAY = date(2026, 1, 2)

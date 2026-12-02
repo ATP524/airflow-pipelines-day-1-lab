@@ -51,13 +51,11 @@ Trigger `dataexpert_publish_analytics` with the later of the two UTC dates you w
 {"snapshot_date":"YYYY-MM-DD"}
 ```
 
-[The audit SQL](sql/lesson_day_over_day.sql) joins the snapshots by lesson ID and counts added, removed, changed, and unchanged lessons. The task log shows counts and up to 25 affected lesson IDs with their before and after hashes. The audit checks for duplicate IDs and missing hashes after both snapshots are available.
+The queries are in [the DAG file](dags/dataexpert_publish_analytics.py), below the task definitions. `publish_and_check` waits for the requested snapshot, then publishes native Snowflake analytics. The change branch waits for both the requested date and the previous UTC date, then runs three tasks in order:
 
-The DAG has two branches. `publish_and_check` waits for the requested snapshot, then publishes native Snowflake analytics. The change branch waits for both the requested date and the previous UTC date, then runs three tasks in order:
-
-1. `compare` runs [the audit SQL](sql/lesson_day_over_day.sql).
-2. `process_changed_lessons` runs [the preparation SQL](sql/process_changed_lessons.sql) to stage the full set of new or changed lesson versions that still need vectors.
-3. `create_lesson_vectors` runs [the vector SQL](sql/create_lesson_vectors.sql) to write Cortex embeddings and then clears the run's staging rows.
+1. `compare` joins the snapshots by lesson ID and counts added, removed, changed, and unchanged lessons. It checks for duplicate IDs and missing hashes, and logs the counts and up to 25 affected lesson IDs with their before and after hashes.
+2. `process_changed_lessons` stages all new or changed lesson versions that still need vectors.
+3. `create_lesson_vectors` writes Cortex embeddings and clears the run's staging rows.
 
 Lesson content stays in Snowflake between tasks. If vector creation fails, the batch remains available for a retry. On your first capture date, or after a missed day, analytics can still publish if their dates are in order. The change branch times out if the previous snapshot is missing, so the overall DAG run can fail even though publishing succeeded.
 
@@ -87,7 +85,7 @@ The snapshot sensors (`wait_for_current_snapshot` and `wait_for_glue_snapshots`)
 
 The capture DAG declares the Glue snapshot asset as an output, and downstream tasks declare their table inputs and outputs for Airflow lineage. All DAGs are still manually triggered. The sensor checks actual table data, so a saved snapshot can satisfy the dependency regardless of which run wrote it.
 
-For the analytics exercises, publish consecutive dates in order. Read [the daily SQL](sql/program_daily.sql) to see how it reports programs that disappear, then compare it with [the cumulative SQL](sql/program_cumulative.sql), which retains program history.
+For the analytics exercises, publish consecutive dates in order. In [the DAG file](dags/dataexpert_publish_analytics.py), read `PROGRAM_DAILY_SQL` to see how it reports programs that disappear, then compare it with `PROGRAM_CUMULATIVE_SQL`, which retains program history.
 
 To verify that publishing is idempotent, save the results of this query, rerun a published date, and compare:
 

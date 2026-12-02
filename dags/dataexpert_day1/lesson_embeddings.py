@@ -2,8 +2,6 @@
 from contextlib import closing, contextmanager
 from datetime import timedelta
 
-from dataexpert_day1.warehouse import SQL
-
 MODEL = "snowflake-arctic-embed-l-v2.0"
 
 
@@ -19,10 +17,9 @@ def transaction(conn):
             raise
 
 
-def prepare_changes(conn, target, day, run_id):
+def prepare_changes(conn, target, day, run_id, *, sql):
     """Stage the full audited delta; target is quoted by snapshot_target()."""
-    query = (SQL / "process_changed_lessons.sql").read_text(encoding="utf-8")
-    query = query.replace("{{snapshot_table}}", target)
+    query = sql.replace("{{snapshot_table}}", target)
     with transaction(conn) as cursor:
         cursor.execute("DELETE FROM LESSON_EMBEDDING_BATCH WHERE run_id = ?", (run_id,))
         cursor.execute(query, (run_id, day, day - timedelta(days=1), MODEL))
@@ -39,10 +36,9 @@ def prepare_changes(conn, target, day, run_id):
     return {"snapshot_date": day.isoformat(), "run_id": run_id, "lessons_prepared": int(pending)}
 
 
-def create_vectors(conn, batch):
-    query = (SQL / "create_lesson_vectors.sql").read_text(encoding="utf-8")
+def create_vectors(conn, batch, *, sql):
     with transaction(conn) as cursor:
-        cursor.execute(query.replace("{{model}}", MODEL), (batch["run_id"],))
+        cursor.execute(sql.replace("{{model}}", MODEL), (batch["run_id"],))
         inserted = cursor.rowcount
         cursor.execute("DELETE FROM LESSON_EMBEDDING_BATCH WHERE run_id = ?", (batch["run_id"],))
     return {"snapshot_date": batch["snapshot_date"], "model": MODEL, "embeddings_written": inserted}

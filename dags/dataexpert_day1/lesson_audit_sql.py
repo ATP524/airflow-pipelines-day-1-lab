@@ -2,14 +2,11 @@
 from contextlib import closing
 from datetime import timedelta
 
-from dataexpert_day1.warehouse import SQL
 
-
-def day_over_day(conn, target, day):
+def day_over_day(conn, target, day, *, sql):
     """The caller supplies a validated, quoted target from snapshot_target()."""
     yesterday = day - timedelta(days=1)
-    query = (SQL / "lesson_day_over_day.sql").read_text(encoding="utf-8")
-    query = query.replace("{{snapshot_table}}", target)
+    query = sql.replace("{{snapshot_table}}", target)
     with closing(conn.cursor()) as cursor:
         cursor.execute(query, (yesterday, day))
         rows = cursor.fetchall()

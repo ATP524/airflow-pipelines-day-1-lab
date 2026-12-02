@@ -1,8 +1,14 @@
 """Exercise the embedding SQL locally with a stand-in for Cortex."""
 import unittest
 from datetime import date
+from functools import partial
 
-from dataexpert_day1.lesson_embeddings import MODEL, create_vectors, prepare_changes
+from dataexpert_day1 import lesson_embeddings
+from dataexpert_publish_analytics import CREATE_LESSON_VECTORS_SQL, PROCESS_CHANGED_LESSONS_SQL
+
+MODEL = lesson_embeddings.MODEL
+prepare_changes = partial(lesson_embeddings.prepare_changes, sql=PROCESS_CHANGED_LESSONS_SQL)
+create_vectors = partial(lesson_embeddings.create_vectors, sql=CREATE_LESSON_VECTORS_SQL)
 
 PREVIOUS = date(2026, 1, 1)
 TODAY = date(2026, 1, 2)

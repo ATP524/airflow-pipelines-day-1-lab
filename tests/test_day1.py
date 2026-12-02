@@ -2,9 +2,15 @@
 import os
 import unittest
 from datetime import date, timedelta
+from functools import partial
 from unittest.mock import patch
 
-from dataexpert_day1.warehouse import connect, publish
+from dataexpert_day1.warehouse import connect, publish as publish_snapshot
+from dataexpert_publish_analytics import PROGRAM_CUMULATIVE_SQL, PROGRAM_DAILY_SQL
+
+publish = partial(
+    publish_snapshot, daily_sql=PROGRAM_DAILY_SQL, cumulative_sql=PROGRAM_CUMULATIVE_SQL
+)
 
 D1 = date(2026, 1, 1)
 D2 = D1 + timedelta(days=1)
