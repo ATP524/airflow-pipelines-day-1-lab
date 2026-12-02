@@ -21,7 +21,7 @@ def snapshot_target():
                 f"Set {key} in .env to your assigned Snowflake identifier "
                 f"for the {INTEGRATION} target (lowercase for schema and table)."
             )
-        parts.append(f'"{value}"')
+        parts.append(f'{value}')
     return ".".join(parts)
 
 

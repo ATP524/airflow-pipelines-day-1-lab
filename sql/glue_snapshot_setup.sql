@@ -5,7 +5,7 @@ CREATE DATABASE IF NOT EXISTS DAY1_GLUE
 
 -- Replace the namespace, table, and S3 prefix with the student's assigned values.
 -- The Glue namespace and writable S3 location must already exist.
-CREATE ICEBERG TABLE IF NOT EXISTS DAY1_GLUE."bootcamp"."lesson_snapshots_student" (
+CREATE ICEBERG TABLE IF NOT EXISTS DAY1_GLUE.zachwilson.lesson_snapshots_student (
     "snapshot_date" DATE NOT NULL,
     "lesson_id" BIGINT NOT NULL,
     "program_id" BIGINT NOT NULL,
