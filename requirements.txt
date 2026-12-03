@@ -1,4 +1,5 @@
-# SQLAlchemy 2.1 breaks the sqlalchemy-utils version in Airflow 3.1.0's constraints.
-SQLAlchemy>=2.0.18,<2.1
+# SQLAlchemy is managed by Astro Runtime's Airflow constraints.
 snowflake-connector-python==4.8.1
 requests>=2.32.4,<3
+# GitHub build includes ManageSnapshots.fast_forward_branch, absent from the PyPI 0.12.0 release.
+pyiceberg[glue,pyarrow] @ https://github.com/apache/iceberg-python/archive/251bfa9ed5205024d10537ba91f1358759af5792.tar.gz

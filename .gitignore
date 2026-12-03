@@ -6,3 +6,8 @@ __pycache__/
 .astro/standalone
 GLUE_ICEBERG.md
 INSTRUCTOR.md
+
+# Student-generated course search pipeline from unstructured-data-day-2
+/dags/dataexpert_day2/
+/dags/dataexpert_course_search_pipeline.py
+/tests/test_day2_pipeline.py

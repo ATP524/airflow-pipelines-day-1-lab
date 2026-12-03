@@ -1,6 +1,6 @@
 # Airflow boot camp, Day 1: A catalog you can replay
 
-Capture the live DataExpert lesson catalog in Glue-backed Iceberg, compare consecutive UTC snapshots in Snowflake SQL, and embed only new or changed lessons. Airflow connects to Snowflake; it does not need AWS credentials.
+Capture the live DataExpert lesson catalog in Glue-backed Iceberg, compare consecutive UTC snapshots in Snowflake SQL, and embed only new or changed lessons. The Day 1 DAGs connect to Snowflake and don’t need AWS credentials. For the Day 2 Iceberg DAG, get your AWS keys from [DataExpert onboarding](https://www.dataexpert.io/onboarding?program_id=908) and follow the [AWS credential setup](dags/wap_day2/README.md#get-aws-credentials-for-the-iceberg-dag).
 
 ## Set up the lab
 
@@ -34,6 +34,40 @@ Use the exact database name (uppercase if created unquoted) and lowercase Glue s
 In your regular Snowflake workspace, run [the embedding setup SQL](sql/lesson_embeddings_setup.sql) to create the vector and batch tables and grant access to the Airflow role. Use a separate schema per student or team. Airflow runs each step directly in Snowflake; no native Snowflake tasks or queue are needed. Warehouse and Cortex usage can incur Snowflake charges. If you previously installed the native task graph, suspend it and let any active run finish before using this DAG.
 
 Start Airflow with `astro dev start --docker`. If Astro is already running, use `astro dev restart` to reload `.env`. Open the Airflow URL printed by Astro, normally `http://localhost:8080`.
+
+## Day 2: Write, audit, and publish stock tickers
+
+Start with the [Day 2 WAP lab README](dags/wap_day2/README.md) for the setup and a side-by-side walkthrough of the Iceberg and native Snowflake DAGs.
+
+`dataexpert_stock_wap` runs daily without catchup. To try it, trigger it manually in Airflow. It fetches the Massive reference ticker feed for the run's UTC logical date.
+
+Set `MASSIVE_API_KEY` (or `POLYGON_API_KEY`) and `STOCK_WAP_TABLE` (`database.table`) in the Airflow worker environment. Use a dedicated table in an existing Glue database. The DAG uses Glue in `us-west-2` and the fixed warehouse `s3://zachwilsonsorganization-522/iceberg-warehouse/`. The worker needs AWS credentials from the standard AWS credential chain and permission to create, read, and update the Glue table and access its S3 prefix. Restart Astro to install the dependency and load the configuration.
+
+1. `write` replaces the run date's partition on a private Iceberg branch. Reads from `main` still see the published data.
+2. `audit` runs one Snowflake query against the exact staged snapshot. It checks that the partition is nonempty, tickers are unique, US tickers use USD, and stock names and exchange codes meet the expected rules. If yesterday has published data, the new row count must be at least 95% of yesterday's. Set `GLUE_ICEBERG_DATABASE` to the exact name of the Snowflake database linked to Glue (for example, `DAY1_GLUE`). The Snowflake role needs `SELECT` on the linked ticker table. If the snapshot is not visible yet, wait for metadata refresh and retry the audit; publish stays blocked.
+3. `publish` moves `main` to the audited snapshot and removes the audit branch in one commit. If `main` or the audit branch moved since staging, publish refuses to proceed.
+
+A failed audit leaves `main` untouched and keeps the branch for inspection. To fetch again after fixing the input or resolving a conflict, start a new DAG run. A task retry reuses the original staged snapshot. Remove abandoned audit branches after inspection so they do not keep old snapshots alive.
+
+To pre-create the stock table, run [the Iceberg table DDL](sql/stock_wap_setup.sql) in a Snowflake worksheet. `DAY1_GLUE` must be linked to a writable AWS Glue Iceberg REST catalog. Use an existing Glue namespace and match the quoted schema and table names to `STOCK_WAP_TABLE`. This step is optional: the DAG creates the table with PyIceberg if it doesn’t exist.
+
+### Inspect the audit branch in Snowflake
+
+Open [the stock WAP worksheet](sql/stock_wap_audit.sql) and point it at the Snowflake Iceberg table mapped to your `STOCK_WAP_TABLE` in Glue. Copy `branch`, `date`, `snapshot_id`, and `base_id` from the Airflow `write` task’s return value (XCom). The worksheet previews staged tickers, runs the audit checks against the exact snapshot, and compares the staged and published row counts.
+
+Snowflake discovers external Iceberg refs on metadata refresh. Query by branch name with `AT (VERSION_REF => 'audit_...')` before publish or after a failed audit. Successful publish drops the branch, so use `AT (VERSION => <snapshot_id>)` afterward while the snapshot is still retained. See [Snowflake’s Iceberg time travel guide](https://docs.snowflake.com/en/user-guide/tables-iceberg-time-travel).
+
+### Compare with native Snowflake WAP
+
+Run [the native table setup](sql/stock_wap_native_setup.sql) in the regular database and schema configured by `SNOWFLAKE_DATABASE` and `SNOWFLAKE_SCHEMA`, not in `DAY1_GLUE`. The Airflow role needs `CREATE TABLE` on that schema and `SELECT`, `DELETE`, and `INSERT` on `STOCK_WAP_PUBLISHED`. Then manually trigger `dataexpert_stock_wap_snowflake`. It uses the same Massive feed and audit checks as `dataexpert_stock_wap`; it needs no AWS credentials. Give both runs the same UTC logical date to compare them.
+
+| Step | Glue-backed Iceberg | Native Snowflake |
+|---|---|---|
+| Write | Stage the date on a run-specific Iceberg branch. | Load a run-specific transient table. Its name is in the `write` task’s XCom. |
+| Audit | Query the staged snapshot ID and the original `main` snapshot ID. | Query the staging table and yesterday’s published partition; record a row fingerprint. |
+| Publish | Advance `main` to the audited snapshot without rewriting rows. | Delete and insert just the run date in one transaction. Recheck the copied rows before committing. |
+
+To see what readers can see before publish, compare counts for the run date in the staging table and `STOCK_WAP_PUBLISHED`. For Iceberg, use the [audit worksheet](sql/stock_wap_audit.sql). The native DAG retains the staging table for inspection whether publish succeeds or fails. Drop it when you’re done, and use a dedicated published table with this DAG as its only writer.
 
 ## 1. Capture the live catalog
 
@@ -99,6 +133,18 @@ ORDER BY snapshot_date;
 ```
 
 The `source_mode` column remains in the native tables for compatibility. New runs always write `live` rows.
+
+## 4. Generate the course-search DAG with Claude Code
+
+The SQL in the [Day 2 Unstructured Data Lab](../unstructured-data-day-2/README.md) is the source for this exercise. You'll use Claude Code to turn those worksheet queries into an Airflow DAG. The generated Python stays local and isn't checked into Git.
+
+1. Sign in to Claude Code and open it from the parent folder that contains both `airflow-bootcamp-day-1` and `unstructured-data-day-2`. If you cloned them separately, put them next to each other or give Claude the path to each checkout.
+2. Run `sql/01_setup.sql` and `sql/02_ingest_procedures.sql` from the unstructured-data lab in your Snowflake workspace. Follow that lab's instructions to provision the API secret and external access integration. Don't paste your PAT or API key into Claude.
+3. Give Claude this prompt:
+
+   > Read `unstructured-data-day-2/README.md` and `unstructured-data-day-2/sql/01_setup.sql` through `07_cortex_search.sql`. In `airflow-bootcamp-day-1`, build an Airflow 3 TaskFlow DAG named `dataexpert_course_search_pipeline`. Put the DAG in `dags/dataexpert_course_search_pipeline.py`, its SQL and helpers in `dags/dataexpert_day2/`, and any tests in `tests/test_day2_pipeline.py`. Reuse `dataexpert_day1.warehouse.connect()` and the lab's Snowflake ingestion procedures. Orchestrate catalog and lesson ingestion, transcript chunking and slide parsing, corpus building and embedding, then Cortex Search creation or refresh. Keep SQL data in Snowflake and pass only small summaries through XCom. Use the lab queries as the source of truth. Start with a manual schedule and verify that Airflow can import the DAG. Don't run live Snowflake queries or modify the original lab.
+
+4. Review the generated SQL and task dependencies. Start Astro, check that the DAG appears in Airflow, and trigger it manually with a small lesson limit. Slide parsing, embedding, and Cortex Search can incur Snowflake charges.
 
 ## Local checks
 

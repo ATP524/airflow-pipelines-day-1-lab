@@ -1,5 +1,5 @@
 """Capture live lessons directly into AWS Glue-backed Iceberg via Snowflake."""
-from datetime import datetime, timedelta, timezone
+from datetime import date, timedelta
 
 import pendulum
 from airflow.sdk import dag, get_current_context, task
@@ -10,7 +10,7 @@ from dataexpert_day1.warehouse import connect
 
 
 @dag(
-    schedule=None,
+    schedule='@daily',
     start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
     catchup=False,
     max_active_runs=1,
@@ -20,8 +20,7 @@ def dataexpert_glue_iceberg_snapshots():
     @task(retries=1, retry_delay=timedelta(seconds=30), outlets=[LESSON_SNAPSHOTS])
     def capture_to_glue():
         target = snapshot_target()
-        run = get_current_context()["dag_run"]
-        day = (run.start_date or datetime.now(timezone.utc)).astimezone(timezone.utc).date()
+        day = date.fromisoformat(get_current_context()["ds"])
         with connect() as conn:
             return publish_snapshot(conn, target, day)
 
