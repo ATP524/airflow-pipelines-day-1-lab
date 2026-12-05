@@ -44,3 +44,7 @@ WHERE "date" = DATE '2026-01-02';
 Both audits check for nonempty data, unique nonblank tickers, USD for US tickers, and the expected names and exchange codes. If yesterday has published rows, today’s staging count must be at least 95% of yesterday’s. This count check doesn’t apply when there’s no previous-day data.
 
 When you’re done, drop the native staging table. Remove abandoned Iceberg audit branches after inspection so they don’t keep old snapshots alive.
+
+## Homework
+
+In the [daily stock prices homework](../../homework/stock-prices/README.md), extend the Iceberg ticker DAG so its publish task starts a second DAG that fetches, audits, and publishes daily prices.

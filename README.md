@@ -114,7 +114,7 @@ The SQL in the [Day 2 Unstructured Data Lab](https://github.com/DataExpert-io/sn
 
 ## Day 2: Write, audit, and publish stock tickers
 
-Start with the [Day 2 WAP lab README](dags/wap_day2/README.md) for the setup and a side-by-side walkthrough of the Iceberg and native Snowflake DAGs.
+Start with the [Day 2 WAP lab README](dags/wap_day2/README.md) for the setup and a side-by-side walkthrough of the Iceberg and native Snowflake DAGs. Then do the [daily stock prices homework](homework/stock-prices/README.md) to build a downstream WAP pipeline that starts after the ticker publish.
 
 `dataexpert_stock_wap` runs daily without catchup. To try it, trigger it manually in Airflow. It fetches the Massive reference ticker feed for the run's UTC logical date.
 
