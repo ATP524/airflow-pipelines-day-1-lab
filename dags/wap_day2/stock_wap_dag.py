@@ -31,13 +31,18 @@ def dataexpert_stock_wap():
             return stock_wap_audit.audit(conn, candidate)
 
     @task
-    def publish(audited):
+    def publish(candidate):
+        if candidate is None:
+            raise ValueError("No staged snapshot for this DAG run; rerun write before publishing.")
+
         from wap_day2 import stock_wap
 
         catalog, _ = stock_wap.catalog_and_target()
-        return stock_wap.publish(catalog.load_table(audited["target"]), audited)
+        return stock_wap.publish(catalog.load_table(candidate["target"]), candidate)
 
-    publish(audit(write()))
+    candidate = write()
+    # An audit manually marked successful has no return value to pass to publish.
+    audit(candidate) >> publish(candidate)
 
 
 dataexpert_stock_wap()

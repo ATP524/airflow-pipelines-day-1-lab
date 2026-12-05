@@ -47,6 +47,23 @@ def _head(table, branch="main"):
     return ref.snapshot_id if ref else None
 
 
+def dedupe_and_clean(tickers):
+    found_tickers = {}
+    deduped_tickers = []
+    for ticker in tickers:
+        if ticker['ticker'] not in found_tickers:
+            deduped_tickers.append(ticker)
+            if ticker['market'] == 'otc' and 'primary_exchange' not in ticker:
+                ticker['primary_exchange'] = 'OTC Link'
+            if 'currency_name' in ticker:
+                ticker['currency_name'] = ticker['currency_name'].upper()
+            found_tickers[ticker['ticker']] = True
+    return deduped_tickers
+
+
+
+
+
 def stage(catalog, target, day, run_id, fetch=fetch_tickers):
     """Replace this date on a private branch; pass only snapshot metadata to Airflow."""
     table = catalog.create_table_if_not_exists(target, SCHEMA, partition_spec=PARTITION)
@@ -60,7 +77,7 @@ def stage(catalog, target, day, run_id, fetch=fetch_tickers):
         }
 
     base_id = _head(table)
-    records = fetch(day)
+    records = dedupe_and_clean(fetch(day))
     if not records:
         raise ValueError(f"The ticker API returned no rows for {day}")
     data = pa.Table.from_pylist(

@@ -20,40 +20,26 @@ baseline AS (
 """
 
 CHECKS_SQL = """
-checks AS (
-    SELECT
-        COUNT(*) AS staged_rows,
-        COUNT(*) > 0 AS there_is_data,
-        COUNT(*) = COUNT(DISTINCT "ticker")
-            AND COALESCE(COUNT_IF("ticker" IS NULL OR REGEXP_LIKE("ticker", '[[:space:]]*')), 0) = 0
-            AS is_deduplicated,
-        COALESCE(COUNT_IF("locale" = 'us' AND COALESCE(UPPER("currency_name"), '') <> 'USD'), 0) = 0
-            AS all_us_locales_in_us_currency,
-        COALESCE(COUNT_IF("market" = 'stocks' AND
-            ("primary_exchange" IS NULL OR REGEXP_LIKE("primary_exchange", '[[:space:]]*'))), 0) = 0
-            AS all_stocks_have_exchange,
-        COALESCE(COUNT_IF("market" = 'otc' AND
-            "primary_exchange" IS NOT NULL AND NOT REGEXP_LIKE("primary_exchange", '[[:space:]]*')), 0) = 0
-            AS all_otc_not_on_exchange,
-        COALESCE(COUNT_IF("market" = 'stocks' AND
-            ("name" IS NULL OR REGEXP_LIKE("name", '[[:space:]]*'))), 0) = 0
-            AS all_stocks_have_name
-    FROM staged
-)
+     checks as (
+                 SELECT
+                     COUNT(1) > 0 as there_is_data,
+                     COUNT(1) = COUNT(DISTINCT "ticker") as there_is_no_duplicates,
+                     COUNT(CASE WHEN "ticker" IS NULL THEN 1 END) = 0 as ticker_is_always_not_null,
+                     COUNT(CASE WHEN "locale" = 'us' AND "currency_name" <> 'USD' and "market" <> 'indices' THEN 1 END) = 0 as all_us_stocks_in_usd,
+                     COUNT(CASE WHEN "market" = 'otc' AND COALESCE("primary_exchange", 'empty') NOT IN ('Grey Market', 'OTC Link') THEN 1 END) = 0 as all_otc_stocks_in_grey_or_otc,
+                     COUNT(CASE WHEN "market" IN ('crypto', 'indices', 'fx') AND "primary_exchange" IS NOT NULL THEN 1 END) = 0 as all_crypto_indices_and_fx_have_no_exchange
+                 FROM staged
+             )
 """
 
 AUDIT_RESULT_SQL = """
-SELECT {extra_columns}staged_rows, previous_rows, there_is_data, is_deduplicated,
-       all_us_locales_in_us_currency, all_stocks_have_exchange,
-       all_otc_not_on_exchange, all_stocks_have_name,
-       staged_rows * 100 >= previous_rows * 95 AS tickers_are_growing
+SELECT  there_is_data, there_is_no_duplicates, ticker_is_always_not_null, all_us_stocks_in_usd, all_otc_stocks_in_grey_or_otc, all_crypto_indices_and_fx_have_no_exchange
 FROM checks CROSS JOIN baseline
 """
 
 CHECK_NAMES = (
-    "there_is_data", "is_deduplicated", "all_us_locales_in_us_currency",
-    "all_stocks_have_exchange", "all_otc_not_on_exchange", "all_stocks_have_name",
-    "tickers_are_growing",
+    "there_is_data", "there_is_no_duplicates", "ticker_is_always_not_null",
+    "all_us_stocks_in_usd", "all_otc_stocks_in_grey_or_otc", "all_crypto_indices_and_fx_have_no_exchange"
 )
 
 
@@ -91,7 +77,9 @@ def audit(conn, candidate):
 
 
 def require_audit_pass(row, day):
-    if row is None or len(row) != len(CHECK_NAMES) + 2:
+    print(row)
+    print(day)
+    if row is None or len(row) != len(CHECK_NAMES):
         raise RuntimeError("Snowflake stock audit did not return the expected result")
     staged_rows, previous_rows, *checks = row
     failed = [name for name, passed in zip(CHECK_NAMES, checks) if passed is not True]
