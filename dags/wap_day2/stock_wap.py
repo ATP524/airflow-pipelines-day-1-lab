@@ -14,7 +14,7 @@ from pyiceberg.table.update.snapshot import ManageSnapshots
 from pyiceberg.transforms import IdentityTransform
 from pyiceberg.types import BooleanType, DateType, NestedField, StringType
 
-from wap_day2.stock_wap_feed import FIELDS, fetch_tickers
+from wap_day2.stock_wap_feed import FIELDS, dedupe_and_clean, fetch_tickers
 
 SCHEMA = Schema(*(
     NestedField(i, name, {"active": BooleanType(), "date": DateType()}.get(name, StringType()))
@@ -45,23 +45,6 @@ def catalog_and_target():
 def _head(table, branch="main"):
     ref = table.refs().get(branch)
     return ref.snapshot_id if ref else None
-
-
-def dedupe_and_clean(tickers):
-    found_tickers = {}
-    deduped_tickers = []
-    for ticker in tickers:
-        if ticker['ticker'] not in found_tickers:
-            deduped_tickers.append(ticker)
-            if ticker['market'] == 'otc' and 'primary_exchange' not in ticker:
-                ticker['primary_exchange'] = 'OTC Link'
-            if 'currency_name' in ticker:
-                ticker['currency_name'] = ticker['currency_name'].upper()
-            found_tickers[ticker['ticker']] = True
-    return deduped_tickers
-
-
-
 
 
 def stage(catalog, target, day, run_id, fetch=fetch_tickers):

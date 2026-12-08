@@ -66,5 +66,5 @@ def test_publish_commits_only_when_copied_rows_match(fingerprint, final_statemen
 def test_failed_audit_propagates_check_name():
     conn = Mock()
     conn.cursor.return_value.fetchone.return_value = (1234, 2, 1, True, False, *([True] * 5))
-    with pytest.raises(ValueError, match="is_deduplicated"):
+    with pytest.raises(ValueError, match="there_is_no_duplicates"):
         native.audit(conn, CANDIDATE)

@@ -21,15 +21,15 @@ The API key reads the lesson catalog. The PAT signs in to Snowflake. Keep both i
 
 Fill in `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER` (your login name), `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_SCHEMA`, and `SNOWFLAKE_ROLE`. Use your regular Snowflake workspace for the Snowflake database and schema; the lab uses it for temporary staging, embeddings, and analytics. An instructor-approved `SNOWFLAKE_PASSWORD` still works if the PAT is blank.
 
-Set these three variables to the assigned table in the database linked to `GLUE_ICEBERG_INT`:
+Set these three variables to your own table in the database linked to `GLUE_ICEBERG_INT`. Your Glue namespace is usually your Snowflake username in lowercase:
 
 ```dotenv
 GLUE_ICEBERG_DATABASE=DAY1_GLUE
-GLUE_ICEBERG_SCHEMA=bootcamp
-GLUE_ICEBERG_TABLE=lesson_snapshots_student
+GLUE_ICEBERG_SCHEMA=your_username
+GLUE_ICEBERG_TABLE=lesson_snapshots
 ```
 
-Use the exact database name (uppercase if created unquoted) and lowercase Glue schema and table names. If only the integration has been provisioned, ask the instructor to run [the Glue table setup SQL](sql/glue_snapshot_setup.sql). Your role needs warehouse and namespace access plus `SELECT` and `INSERT` on the target. Use one writer per assigned table. For an older snapshot table, the setup file shows how to add `content_json` before taking the next snapshot.
+Use the exact database name (uppercase if created unquoted) and lowercase Glue schema and table names. Before the first run, create the table: open [the Glue table setup SQL](sql/glue_snapshot_setup.sql) in a Snowflake worksheet, replace `your_username` with your Glue namespace, and run it. You own the table you create, so no grants are needed. Use one writer per assigned table. For an older snapshot table, the setup file shows how to add `content_json` before taking the next snapshot.
 
 In your regular Snowflake workspace, run [the embedding setup SQL](sql/lesson_embeddings_setup.sql) to create the vector and batch tables and grant access to the Airflow role. Use a separate schema per student or team. Airflow runs each step directly in Snowflake; no native Snowflake tasks or queue are needed. Warehouse and Cortex usage can incur Snowflake charges. If you previously installed the native task graph, suspend it and let any active run finish before using this DAG.
 
@@ -44,6 +44,8 @@ Run it again on the next UTC day. The endpoint only returns the current catalog,
 To check your API key, run `astro dev bash --scheduler`, then run `python -m dataexpert_day1.capture` at the container prompt. It prints lesson and program counts without writing a snapshot. If you see `401` or `403`, check your key and account access.
 
 ## 2. Publish analytics and embed lesson changes
+
+> **Your first run will be marked failed, and that is expected.** The change branch needs snapshots from two consecutive UTC days. On your first capture day, `publish_and_check` succeeds, but `wait_for_glue_snapshots` waits 30 minutes for yesterday's snapshot and then times out, so Airflow marks the whole run failed. Capture again the next UTC day, then trigger this DAG for that date.
 
 Trigger `dataexpert_publish_analytics` with the later of the two UTC dates you want to compare:
 
@@ -126,7 +128,7 @@ Set `MASSIVE_API_KEY` (or `POLYGON_API_KEY`) and `STOCK_WAP_TABLE` (`database.ta
 
 A failed audit leaves `main` untouched and keeps the branch for inspection. To fetch again after fixing the input or resolving a conflict, start a new DAG run. A task retry reuses the original staged snapshot. Remove abandoned audit branches after inspection so they do not keep old snapshots alive.
 
-To pre-create the stock table, run [the Iceberg table DDL](sql/stock_wap_setup.sql) in a Snowflake worksheet. `DAY1_GLUE` must be linked to a writable AWS Glue Iceberg REST catalog. Use an existing Glue namespace and match the quoted schema and table names to `STOCK_WAP_TABLE`. This step is optional: the DAG creates the table with PyIceberg if it doesn’t exist.
+To pre-create the stock table, run [the Iceberg table DDL](sql/stock_wap_setup.sql) in a Snowflake worksheet. `DAY1_GLUE` must be linked to a writable AWS Glue Iceberg REST catalog. Use an existing Glue namespace and match the quoted schema and table names to `STOCK_WAP_TABLE`. **Do this before the first run.** If you skip it, PyIceberg creates the table directly in Glue, your Snowflake role cannot see that table, and the audit fails with "does not exist or not authorized" even though `write` succeeded.
 
 ### Inspect the audit branch in Snowflake
 

@@ -43,3 +43,17 @@ def fetch_tickers(day):
             url = payload.get("next_url")
             params = None
     return rows
+
+
+def dedupe_and_clean(tickers):
+    found_tickers = {}
+    deduped_tickers = []
+    for ticker in tickers:
+        if ticker['ticker'] not in found_tickers:
+            deduped_tickers.append(ticker)
+            if ticker.get('market') == 'otc' and 'primary_exchange' not in ticker:
+                ticker['primary_exchange'] = 'OTC Link'
+            if 'currency_name' in ticker:
+                ticker['currency_name'] = ticker['currency_name'].upper()
+            found_tickers[ticker['ticker']] = True
+    return deduped_tickers

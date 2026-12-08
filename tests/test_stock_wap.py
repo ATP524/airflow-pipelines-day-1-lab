@@ -88,7 +88,7 @@ def test_replaces_only_the_run_date(catalog):
 
 
 @pytest.mark.parametrize(
-    "tickers, expected", [(("DUP", "DUP"), "is_deduplicated"), (("SMALL",), "tickers_are_growing")],
+    "tickers, expected", [(("DUP", "DUP"), "there_is_no_duplicates"), (("SMALL",), "tickers_are_growing")],
 )
 def test_failed_audit_leaves_main_unchanged(catalog, tickers, expected):
     yesterday = DAY - timedelta(days=1)
