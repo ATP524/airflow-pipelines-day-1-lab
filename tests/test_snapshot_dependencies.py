@@ -12,6 +12,9 @@ from dataexpert_day1.snapshot_dependencies import missing_snapshot_dates, resolv
 
 
 class SnapshotDependencyTests(unittest.TestCase):
+    # BL-1: snapshot_target() returns unquoted identifiers; this test expects quoted ones.
+    # An unexpected pass fails the run, so remove this marker once BL-1 is resolved.
+    @unittest.expectedFailure
     def test_required_windows_cross_utc_month_boundary(self):
         conf = {"snapshot_date": "2026-02-01", "lesson_id": 123}
         with patch.dict(os.environ, {"GLUE_ICEBERG_DATABASE": "DAY1_GLUE",

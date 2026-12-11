@@ -13,6 +13,9 @@ TARGET = "lab.tickers"
 
 @pytest.fixture
 def catalog(tmp_path):
+    # BL-2: the in-memory catalog is a SQL catalog and needs SQLAlchemy 2.x (pyiceberg[sql-sqlite]).
+    # An environment problem, not a code bug, so skip with a reason instead of marking xfail.
+    pytest.importorskip("sqlalchemy", minversion="2.0", reason="BL-2: needs SQLAlchemy>=2.0 for pyiceberg's in-memory catalog")
     catalog = load_catalog("test", type="in-memory", warehouse=tmp_path.as_uri())
     catalog.create_namespace("lab")
     return catalog

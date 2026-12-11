@@ -1,6 +1,8 @@
 # SQLAlchemy is managed by Astro Runtime's Airflow constraints.
 snowflake-connector-python==4.8.1
 requests>=2.32.4,<3
+# dataexpert_day1/env.py reloads .env at the start of each task (local-dev convenience).
+python-dotenv>=1.0,<2
 # GitHub build includes ManageSnapshots.fast_forward_branch, absent from the PyPI 0.12.0 release.
 pyiceberg[glue,pyarrow] @ https://github.com/apache/iceberg-python/archive/251bfa9ed5205024d10537ba91f1358759af5792.tar.gz
 # Runtime ships numpy 1.26; unpinned pyarrow resolved to 26.x, which needs numpy 2. 21.0.0 imports cleanly.

@@ -4,13 +4,19 @@ from datetime import date, timedelta
 import pendulum
 from airflow.sdk import dag, get_current_context, task
 
+from dataexpert_day1.env import reload_env
+
 
 @dag(
     schedule="@daily",
     start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
     catchup=False,
     max_active_runs=1,
-    default_args={"retries": 1, "retry_delay": timedelta(seconds=30)},
+    default_args={
+        "retries": 1,
+        "retry_delay": timedelta(seconds=30),
+        "on_execute_callback": reload_env,  # re-read .env before each task; no Astro restart needed
+    },
     tags=["bootcamp", "day2", "iceberg", "wap_day2"],
 )
 def dataexpert_stock_wap():

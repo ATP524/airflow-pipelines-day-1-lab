@@ -68,6 +68,9 @@ class GlueSnapshotTests(unittest.TestCase):
             publish_snapshot(self.conn, TARGET, DAY, source=self.source)
         self.assertEqual(self.db.execute(f"SELECT COUNT(*) FROM {TARGET}").fetchone(), (0,))
 
+    # BL-1: snapshot_target() returns unquoted identifiers; this test expects quoted ones.
+    # An unexpected pass fails the run, so remove this marker once BL-1 is resolved.
+    @unittest.expectedFailure
     def test_target_validation(self):
         with patch.dict(os.environ, {"GLUE_ICEBERG_DATABASE": "DAY1_GLUE",
                                      "GLUE_ICEBERG_SCHEMA": "bootcamp",

@@ -17,7 +17,7 @@ def connect():
         raise ValueError(
             "Snowflake credentials are missing. Get your PAT at "
             "https://www.dataexpert.io/onboarding?program_id=908 and set "
-            "SNOWFLAKE_PAT in your local .env, then restart Astro."
+            "SNOWFLAKE_PAT in your local .env (it reloads on the next run)."
         )
 
     config = {}

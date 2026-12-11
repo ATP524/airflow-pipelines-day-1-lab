@@ -44,7 +44,7 @@ def fetch_live():
     key = os.environ.get("DATAEXPERT_API_KEY", "").strip()
     if not key:
         raise ValueError(
-            "Set DATAEXPERT_API_KEY in your local .env and restart Astro. "
+            "Set DATAEXPERT_API_KEY in your local .env (it reloads on the next run). "
             "Get the key at https://www.dataexpert.io/onboarding?program_id=908."
         )
     with requests.get(API_URL, headers={"Authorization": f"Bearer {key}",

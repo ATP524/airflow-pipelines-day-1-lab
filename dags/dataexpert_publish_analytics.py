@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import pendulum
 from airflow.sdk import dag, get_current_context, task
 
+from dataexpert_day1.env import reload_env
 from dataexpert_day1.glue_snapshots import read_snapshot
 from dataexpert_day1.lesson_audit_sql import day_over_day
 from dataexpert_day1.lesson_embeddings import create_vectors, prepare_changes
@@ -24,6 +25,7 @@ from dataexpert_day1.warehouse import connect, publish
     start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
     catchup=False,
     max_active_runs=1,
+    default_args={"on_execute_callback": reload_env},  # re-read .env before each task
     tags=["bootcamp", "dataexpert", "iceberg"],
 )
 def dataexpert_publish_analytics():

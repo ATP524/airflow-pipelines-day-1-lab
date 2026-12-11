@@ -3,8 +3,16 @@ from datetime import date
 
 from airflow.sdk import dag, get_current_context, task
 
+from dataexpert_day1.env import reload_env
 
-@dag(schedule=None, catchup=False, max_active_runs=1, tags=["bootcamp", "day2", "snowflake", "wap_day2"])
+
+@dag(
+    schedule=None,
+    catchup=False,
+    max_active_runs=1,
+    default_args={"on_execute_callback": reload_env},  # re-read .env before each task
+    tags=["bootcamp", "day2", "snowflake", "wap_day2"],
+)
 def dataexpert_stock_wap_snowflake():
     @task
     def write():

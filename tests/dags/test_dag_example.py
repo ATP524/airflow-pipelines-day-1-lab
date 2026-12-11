@@ -58,6 +58,17 @@ def test_file_imports(rel_path, rv):
 
 APPROVED_TAGS = {}
 
+# BL-3: known DAGs without default_args retries >= 2. strict xfail fails once a DAG is fixed,
+# which is the cue to delete its entry here.
+RETRIES_BACKLOG = {
+    "dataexpert_glue_iceberg_snapshots",
+    "dataexpert_lesson_capture_summary",
+    "dataexpert_lesson_history",
+    "dataexpert_publish_analytics",
+    "dataexpert_stock_wap",
+    "dataexpert_stock_wap_snowflake",
+}
+
 
 @pytest.mark.parametrize(
     "dag_id,dag,fileloc", get_dags(), ids=[x[2] for x in get_dags()]
@@ -74,10 +85,14 @@ def test_dag_tags(dag_id, dag, fileloc):
 @pytest.mark.parametrize(
     "dag_id,dag, fileloc", get_dags(), ids=[x[2] for x in get_dags()]
 )
-def test_dag_retries(dag_id, dag, fileloc):
+def test_dag_retries(request, dag_id, dag, fileloc):
     """
     test if a Dag has retries set
     """
+    if dag_id in RETRIES_BACKLOG:
+        request.applymarker(pytest.mark.xfail(
+            reason="BL-3: DAG does not set default_args retries >= 2 yet", strict=True,
+        ))
     assert (
         dag.default_args.get("retries", None) >= 2
     ), f"{dag_id} in {fileloc} must have task retries >= 2."

@@ -14,7 +14,7 @@ from pyiceberg.table.update.snapshot import ManageSnapshots
 from pyiceberg.transforms import IdentityTransform
 from pyiceberg.types import BooleanType, DateType, NestedField, StringType
 
-from wap_day2.stock_wap_feed import FIELDS, dedupe_and_clean, fetch_tickers
+from wap_day2.stock_wap_feed import FIELDS, fetch_tickers
 
 SCHEMA = Schema(*(
     NestedField(i, name, {"active": BooleanType(), "date": DateType()}.get(name, StringType()))
@@ -45,6 +45,33 @@ def catalog_and_target():
 def _head(table, branch="main"):
     ref = table.refs().get(branch)
     return ref.snapshot_id if ref else None
+
+
+def dedupe_and_clean(tickers):
+    """Return one cleaned copy of each ticker row, shaped to pass the audit's quality checks.
+
+    - there_is_no_duplicates: keep the first row for each ticker.
+    - ticker_is_always_not_null: drop rows whose ticker is missing, None, or blank.
+    - all_us_stocks_in_usd: lowercase currency_name. Indices have no currency, so a missing or
+      None value stays as it is (NULL).
+    - all_otc_stocks_in_grey_or_link: an OTC row with no primary_exchange (missing, None, or
+      blank) gets 'OTC Link'. Any other value is left alone so the audit can still flag it.
+    Input rows are copied, not mutated.
+    """
+    seen = set()
+    cleaned = []
+    for row in tickers:
+        ticker = row.get("ticker")
+        if not isinstance(ticker, str) or not ticker.strip() or ticker in seen:
+            continue
+        seen.add(ticker)
+        row = dict(row)
+        if isinstance(row.get("currency_name"), str):
+            row["currency_name"] = row["currency_name"].lower()
+        if row.get("market") == "otc" and not row.get("primary_exchange"):
+            row["primary_exchange"] = "OTC Link"
+        cleaned.append(row)
+    return cleaned
 
 
 def stage(catalog, target, day, run_id, fetch=fetch_tickers):

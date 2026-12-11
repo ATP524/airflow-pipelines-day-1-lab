@@ -5,6 +5,7 @@ from datetime import date
 import pendulum
 from airflow.sdk import dag, task
 
+from dataexpert_day1.env import reload_env
 from dataexpert_day1.lesson_audit import capture_summary, lesson_history
 from dataexpert_day1.snapshot_dependencies import (
     LESSON_SNAPSHOTS,
@@ -17,6 +18,7 @@ DAG_OPTIONS = {
     "schedule": None,
     "start_date": pendulum.datetime(2026, 1, 1, tz="UTC"),
     "catchup": False,
+    "default_args": {"on_execute_callback": reload_env},  # re-read .env before each task
     "tags": ["bootcamp", "dataexpert", "iceberg"],
 }
 
