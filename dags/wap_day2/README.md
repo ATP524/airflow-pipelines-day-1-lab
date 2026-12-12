@@ -8,6 +8,20 @@ Run the same stock ticker pipeline two ways: stage an Iceberg snapshot in Glue, 
 | `audit` | Snowflake queries the staged snapshot ID and compares its count with yesterday’s rows from the original `main` snapshot. | Snowflake queries the staging table and yesterday’s published rows, then records a fingerprint of the staged rows. |
 | `publish` | PyIceberg advances `main` to the audited snapshot and removes the branch. It refuses if either branch head changed. | Snowflake replaces only the run date in one transaction. It rechecks the copied rows and rolls back if they don’t match the audit. |
 
+## Module layout (call order)
+
+Read the files top to bottom; imports only point down this table, never sideways between two files in the same row.
+
+| Layer | File | Owns | Imports |
+|---|---|---|---|
+| 1. Source | [`stock_wap_feed.py`](stock_wap_feed.py) | `fetch_tickers()`, `FIELDS`, paging over the Massive API | `os`, `requests` |
+| 2. Rules | [`stock_wap_audit.py`](stock_wap_audit.py) | `CHECKS_SQL`, `audit()`, `require_audit_pass()`. The SQL that decides pass or fail | standard library only |
+| 3. Pipeline | [`stock_wap.py`](stock_wap.py) | `dedupe_and_clean()`, `stage()`, `publish()` for Glue-backed Iceberg | `pyiceberg`, `pyarrow`, layers 1–2 |
+| 3. Pipeline | [`stock_wap_native.py`](stock_wap_native.py) | `write()`, `audit()`, `publish()` for native Snowflake tables | layers 1–2 |
+| 4. Orchestration | [`stock_wap_dag.py`](stock_wap_dag.py), [`stock_wap_native_dag.py`](stock_wap_native_dag.py) | `@dag` and `@task` wiring: order, retries, XCom pass-through | `airflow.sdk`, layer 3 |
+
+One deliberate exception: `dedupe_and_clean()` lives in layer 3 `stock_wap.py` (line 49), and `stock_wap_native.py` imports it from there so both DAGs clean rows identically. That means the native pipeline also imports `pyiceberg` and `pyarrow`. Fine while both DAGs run in the same environment; move the function to `stock_wap_feed.py` if the native DAG ever needs to run without them.
+
 ## Set up the two targets
 
 Use the [Day 1 Astro and Snowflake setup](../../README.md#set-up-the-lab). Set `MASSIVE_API_KEY` (or `POLYGON_API_KEY`) in `.env`. Use dedicated lab targets so nothing else writes to them.

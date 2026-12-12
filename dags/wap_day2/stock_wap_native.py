@@ -4,8 +4,9 @@ from contextlib import closing, contextmanager
 from datetime import date
 from hashlib import sha256
 
+from wap_day2.stock_wap import dedupe_and_clean
 from wap_day2.stock_wap_audit import AUDIT_RESULT_SQL, CHECKS_SQL, require_audit_pass
-from wap_day2.stock_wap_feed import FIELDS, dedupe_and_clean, fetch_tickers
+from wap_day2.stock_wap_feed import FIELDS, fetch_tickers
 
 TARGET = "STOCK_WAP_PUBLISHED"
 COLUMNS = ", ".join(f'"{field}"' for field in FIELDS)

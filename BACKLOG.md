@@ -69,8 +69,52 @@ Never put credentials or account details here.
 - **Commit:** use a new branch on the fork and stage only the intended files. Do not commit `.env`.
   Leave `sql/glue_snapshot_setup.sql` (an earlier edit of yours) for you to decide. Keep this file out of
   any pull request to `upstream`.
-- **Status:** nothing is committed yet. The unit tests and the DAG wiring are verified
-  (`53 passed, 6 skipped, 8 xfailed`).
+- **Status:** committed in `632c5a7` (2026-12-11). The live-run verification above is still outstanding.
+
+### BL-8: `scheduled__2026-12-11T00:00:00` run failed
+- **Where:** `dataexpert_stock_wap` → Runs → 2026-12-11, DAG version v1.
+- **Next:** open the failed task's log and diagnose. The 2026-12-11 partition is missing.
+
+### BL-9: Worksheet checks more than the DAG enforces
+- **Symptom:** `sql/stock_wap_audit.sql` requires every `market = 'stocks'` row to have a
+  `primary_exchange` and a `name` (lines 62 and 66). The Python audit (`CHECKS_SQL`) has neither, and
+  `dedupe_and_clean()` doesn't fill them. So `all_checks` can be FALSE on a workbook run while the DAG
+  publishes successfully.
+- **Decide:** add both rules to `CHECKS_SQL` so publish blocks them, or drop them from the worksheet.
+  Optionally query the published table first to see whether real data has the gaps.
+
+### BL-10: The 2026-12-10 partition still holds uppercase `USD`
+- **Symptom:** snapshot `5097686403645810450` was written on DAG version v1, before the new
+  `dedupe_and_clean()`, so its `currency_name` is `USD`. Cleaning now writes `usd`.
+- **Fix:** delete the failed `scheduled__2026-12-10T00:00:00` run (it holds that logical date), then
+  trigger a new run with logical date `2026-12-10 00:00:00`. The new run uses v2 and overwrites the date.
+  Do not clear the old runs: Airflow 3 pins each run to the DAG version it started with, so a clear
+  reruns v1 and still writes `USD`.
+- **Meanwhile:** 2026-12-12 already published on v2, so it is a working reference for the new output.
+
+## Key principles
+Running notes, newest first. These are lessons to reuse, not open work.
+
+- **2026-12-11 — A rerun is not a redeploy.** Airflow 3 binds a DAG run to the DAG version it started
+  with. Clearing tasks reruns the old code. To exercise new code, delete or avoid the run and trigger a
+  new one. Check the `Dag Version(s)` column in the Runs tab.
+- **2026-12-11 — One run per logical date.** Airflow 3 enforces a unique `(dag_id, logical_date)`.
+  A second trigger for the same date returns `409 Conflict`; delete the existing run first, or trigger
+  for a date that has no run.
+- **2026-12-11 — Stages keyed by `run_id` cache.** `stage()` derives the branch from the run ID and
+  returns the existing snapshot if that branch is still there, so clearing a partially failed run
+  re-audits old data instead of restaging. A new run ID forces a fresh fetch.
+- **2026-12-11 — Put side effects at the task boundary.** `reload_env` runs as `on_execute_callback`,
+  not inside library functions, so libraries stay pure and tests behave the same under `unittest` and
+  `pytest`.
+- **2026-12-11 — Import only downward.** Source → rules → pipeline → orchestration. Never import between
+  two pipeline modules, or one stack (for example Iceberg) leaks into an unrelated one. See the module
+  table in `dags/wap_day2/README.md`.
+- **2026-12-11 — Check and clean are one rule written twice.** Every audit check needs a matching
+  cleaning rule, and every copy of the rule (DAG SQL, worksheet, Python) must agree, or a check fails for
+  the wrong reason.
+- **2026-12-11 — A known failure needs a marker and an ID.** `xfail`/`skip` with a `BL-n` reason, `strict=True`
+  where the test will pass once fixed. A green suite plus a visible list beats a red suite people ignore.
 
 ## Done
 
