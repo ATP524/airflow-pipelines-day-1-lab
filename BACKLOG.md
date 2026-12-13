@@ -83,21 +83,81 @@ Never put credentials or account details here.
 - **Decide:** add both rules to `CHECKS_SQL` so publish blocks them, or drop them from the worksheet.
   Optionally query the published table first to see whether real data has the gaps.
 
-### BL-10: The 2026-12-10 partition still holds uppercase `USD`
-- **Symptom:** snapshot `5097686403645810450` was written on DAG version v1, before the new
-  `dedupe_and_clean()`, so its `currency_name` is `USD`. Cleaning now writes `usd`.
-- **Fix:** delete the failed `scheduled__2026-12-10T00:00:00` run (it holds that logical date), then
-  trigger a new run with logical date `2026-12-10 00:00:00`. The new run uses v2 and overwrites the date.
-  Do not clear the old runs: Airflow 3 pins each run to the DAG version it started with, so a clear
-  reruns v1 and still writes `USD`.
-- **Meanwhile:** 2026-12-12 already published on v2, so it is a working reference for the new output.
+### BL-11: The generated Day 2 course-search DAG stops at lab step 7
+- **Where:** `dags/dataexpert_course_search_pipeline.py`, `dags/dataexpert_day2/`,
+  `tests/test_day2_pipeline.py`. All three paths are gitignored: the DAG stays local and is not
+  committed, per the lab's instruction.
+- **Scope:** steps 1–7 of the Day 2 Unstructured Data Lab — setup, catalog and lesson ingest,
+  transcript chunking, slide parsing, corpus, embeddings, and Cortex Search create-or-refresh.
+- **Not orchestrated:** steps 8–9 (`ask_course`, `run_search_eval`), 10–11 (slide images and
+  image search), and 12–13 (videos and 30-second clips). Add them as further tasks if the lab
+  asks for them; each needs its own workbook before it can be scheduled.
+- **On the first run, the whole corpus re-embeds once.** `text_embeddings` gains a `text_sha256`
+  column; rows written by the lab have no hash, so nothing proves their text is current. That is
+  about 337 `AI_EMBED` calls for program 908. Later runs embed only new or changed rows. The
+  delete-and-insert is one transaction, so a failed embed leaves the old rows in place.
+- **An existing service keeps its definition.** The DDL is a plain `CREATE`, issued only when
+  `SHOW CORTEX SEARCH SERVICES` finds nothing (this account rejects `IF NOT EXISTS` here).
+  Changing the warehouse, model, target lag, service name, or source query needs one run with
+  `{"recreate_service": true}` — otherwise the old definition is kept and only refreshed.
+- **Status:** built and tested offline (73 tests). Live runs through v8; the run-record write
+  is the last item under verification.
+
+### BL-13: The price feed returns two different bars for one ticker
+- **Where:** `dags/wap_day2/stock_prices_feed.py`, `dags/wap_day2/stock_prices_audit.py`.
+- **Symptom:** the 2026-12-11 grouped response contains two different bars for `TPC` with the same
+  timestamp and wildly different values (`97.59` vs `15.64`, volume `1,035,327` vs `624,413`), and
+  two different bars for `BCPC`. Two securities, one symbol. Nothing in the payload distinguishes
+  them, so neither can be preferred.
+  *(Observed on the first successful run: `ambiguous: 2` of 13,271 eligible — both excluded.)*
+- **Handling now:** the symbol is quarantined — excluded from the stage, counted (`ambiguous`),
+  named with both signatures in the task log, and gated by an audit rule that blocks publish
+  above 0.5% of eligible symbols. A few exclusions publish correct-but-partial data; a large
+  share fails the run.
+- **Open:** decide whether `TPC` should be excluded from the eligible universe (a symbol-level
+  denylist keyed by date), whether the ticker table carries a field that can disambiguate, or
+  whether the provider has a corrected endpoint. Until then the partition is missing that one
+  symbol, and the run record says so.
+
+### BL-14: The published universe holds symbol spellings that differ only by case or whitespace
+- **Where:** upstream capture (`dataexpert_stock_wap` → `stock_tickers_lab`); observed by the price
+  homework's eligible-universe query.
+- **Symptom:** on 2026-12-11 the eligible filter returns `COUNT(DISTINCT "ticker") = 13,273` but
+  `COUNT(DISTINCT UPPER(TRIM("ticker"))) = 13,271` with 0 blank rows — two pairs of the same symbol
+  stored in different spellings.
+- **Impact now:** none on published data. `normalise_ticker` collapses them before matching, so the
+  price partition has one row per symbol; the DAG reports 13,271 eligible, which is the normalised
+  count.
+- **Open:** find the two pairs
+  (`GROUP BY UPPER(TRIM("ticker")) HAVING COUNT(DISTINCT "ticker") > 1`) and fix the capture so the
+  universe has one spelling per symbol. Until then, any count that compares raw distinct tickers to
+  normalised ones will differ by 2.
 
 ## Key principles
 Running notes, newest first. These are lessons to reuse, not open work.
 
+- **2026-12-12 — A run record has two authors, and they do not overlap.** A person supplies the
+  intent before the run; the DAG supplies the outcome after it. Airflow 3.1 only lets a person set
+  the UI run note (REST-only, authenticated), so the machine half lives in
+  `course_search_run_log`, where it can be queried and joined. Copying exception text into either
+  one is how a log field becomes a leak.
+- **2026-12-12 — Record the expected result, not just the result.** "max_lessons=2" is only
+  meaningful next to "lessons_checked=2"; without the expectation, a reader cannot tell a deliberate
+  narrow run from a config that silently did not apply.
+- **2026-12-12 — Rebuild the free tables, refresh the paid index.** A corpus table costs no AI
+  calls, so rewriting it every run is how the pipeline stays accurate. An embedding table and a
+  Cortex Search index cost money, so they keep their rows: delete only what the corpus no longer
+  backs, embed only new or changed text, and `REFRESH` the index instead of recreating it.
+- **2026-12-12 — A stable table is part of the interface.** `CREATE OR REPLACE TABLE` drops the
+  table, and a Cortex Search service reads its source by name. Keeping the table and rewriting its
+  rows is what lets an existing service keep its index. The same applies to any table a
+  Snowflake-managed object points at.
+- **2026-12-12 — A hash is what makes an incremental rebuild correct.** Chunk and slide IDs are
+  stable names, so a re-worded chunk keeps its ID and an ID-based "already embedded" check would
+  miss the change. `SHA2(search_text)` is the thing that says the text behind an ID moved.
 - **2026-12-11 — A rerun is not a redeploy.** Airflow 3 binds a DAG run to the DAG version it started
   with. Clearing tasks reruns the old code. To exercise new code, delete or avoid the run and trigger a
-  new one. Check the `Dag Version(s)` column in the Runs tab.
+  new one. Check the `Dag Version(s)` column in the Runs tab. Procedure: BL-10.
 - **2026-12-11 — One run per logical date.** Airflow 3 enforces a unique `(dag_id, logical_date)`.
   A second trigger for the same date returns `409 Conflict`; delete the existing run first, or trigger
   for a date that has no run.
@@ -118,4 +178,16 @@ Running notes, newest first. These are lessons to reuse, not open work.
 
 ## Done
 
-_Nothing yet._
+### BL-10: The 2026-12-10 partition held uppercase `USD` — resolved 2026-12-13
+- **Symptom:** snapshot `5097686403645810450` was written on DAG version v1, before the new
+  `dedupe_and_clean()`, so its `currency_name` was `USD`. Cleaning writes `usd`.
+- **Resolution:** no Airflow action was needed. `manual__2026-12-10T00:00:00+00:00` (DAG v2, started
+  2026-12-12 00:19) was already the last writer to that partition, because it ran after the v1 manual
+  run on 2026-12-11. Verified 2026-12-13 against the linked Iceberg table for
+  `"date" = DATE '2026-12-10'`: `currency_name` is `usd`.
+- **Why this closed without deleting a run:** the entry was written before the v2 run existed. The
+  check-the-state-first step (one `SELECT`) replaced the delete-and-retrigger procedure entirely.
+- **Procedure, kept for the next stale partition:** delete the run that holds the logical date, then
+  trigger a new run with that date and no config. Never clear: Airflow 3 pins a run to the DAG version
+  it started with, so a clear reruns the old code. BL-8 (the failed 2026-12-11 run) is the next
+  candidate.

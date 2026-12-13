@@ -1,10 +1,12 @@
 """Daily write-audit-publish exercise for the Massive reference ticker feed."""
+import json
 from datetime import date, timedelta
 
 import pendulum
-from airflow.sdk import dag, get_current_context, task
+from airflow.sdk import Metadata, dag, get_current_context, task
 
 from dataexpert_day1.env import reload_env
+from wap_day2.assets import STOCK_TICKERS_PUBLISHED, ticker_event
 
 
 @dag(
@@ -36,7 +38,9 @@ def dataexpert_stock_wap():
         with connect() as conn:
             return stock_wap_audit.audit(conn, candidate)
 
-    @task
+    # The outlet sits on publish only. A failed write, audit, or publish never
+    # reaches the yield below, so it emits no event.
+    @task(outlets=[STOCK_TICKERS_PUBLISHED])
     def publish(candidate):
         if candidate is None:
             raise ValueError("No staged snapshot for this DAG run; rerun write before publishing.")
@@ -44,7 +48,11 @@ def dataexpert_stock_wap():
         from wap_day2 import stock_wap
 
         catalog, _ = stock_wap.catalog_and_target()
-        return stock_wap.publish(catalog.load_table(candidate["target"]), candidate)
+        published = stock_wap.publish(catalog.load_table(candidate["target"]), candidate)
+        # Kept in the log as well: a generator task's return value is not
+        # published to XCom, so this is where the evidence stays readable.
+        print(json.dumps(published, indent=2))
+        yield ticker_event(published)
 
     candidate = write()
     # An audit manually marked successful has no return value to pass to publish.
