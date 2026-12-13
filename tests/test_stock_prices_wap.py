@@ -355,6 +355,17 @@ class OutletTests(unittest.TestCase):
         self.assertEqual([asset.name for asset in dag.get_task("publish").outlets],
                          [STOCK_TICKERS_PUBLISHED.name])
 
+    def test_the_event_is_yielded_only_after_the_storage_publish(self):
+        # The publish task is a generator: if the Iceberg publish raises, the
+        # yield is never reached, so no event exists to emit. This pins the
+        # ordering so a future edit cannot yield before storing.
+        import inspect
+
+        from wap_day2 import stock_wap_dag
+
+        source = inspect.getsource(stock_wap_dag)
+        self.assertLess(source.index("stock_wap.publish("), source.index("yield ticker_event("))
+
 
 @patch.dict("os.environ", {"GLUE_ICEBERG_DATABASE": "DAY1_GLUE"})
 class SnapshotWaitTests(unittest.TestCase):
