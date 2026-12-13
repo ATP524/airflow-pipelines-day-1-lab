@@ -187,7 +187,7 @@ Fixture used for the replay: `date=2026-12-11`,
 | # | Check | Evidence |
 |---|---|---|
 | 1 | Successful run from the asset | Upstream event (2026-12-13 01:52:26) carries the three fields; price run `manual__2026-12-13T04:00:32+00:00` (manual replay of that event's values, because the event predated the DAG); `write` matched 12,635 of 13,271 eligible (634 missing, 2 ambiguous); `publish` rows 12,635, fingerprint `-6428925421766120501` |
-| 2 | Replay leaves identical rows and other dates unchanged | Two runs with the fixture below produced the same result: `COUNT(*) = 12635`, `HASH_AGG(...) = -6428925421766120501` before and after (the second run rewrote the partition and produced the identical fingerprint); `SELECT COUNT(*) FROM STOCK_PRICES_PUBLISHED WHERE trade_date <> DATE '2026-12-11'` returned `0` |
+| 2 | Replay leaves identical rows and other dates unchanged | `manual__2026-12-13T04:00:32+00:00` and replay `manual__2026-12-13T04:17:15+00:00` with the fixture below produced the same result: `COUNT(*) = 12635`, `HASH_AGG(...) = -6428925421766120501` before and after (the replay rewrote the partition and produced the identical fingerprint); `SELECT COUNT(*) FROM STOCK_PRICES_PUBLISHED WHERE trade_date <> DATE '2026-12-11'` returned `0` |
 | 3 | Failed audit does not publish | `test_publish_refuses_a_failed_audit`, `test_a_changed_stage_after_audit_rolls_back` |
 | 4 | No event on upstream failure | `test_only_publish_declares_the_outlet` asserts `write` and `audit` have no outlets; the outlet is on `publish`, which fails before its `yield` |
 | 5 | Closed market vs source failure | `test_a_closure_is_a_no_op_without_a_request`, `test_an_empty_trading_day_fails` |
