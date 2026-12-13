@@ -20,6 +20,13 @@ Mapped to the three bullets in the brief:
 | Automated tests | `tests/test_stock_prices_wap.py` (41 tests, no live keys) |
 | Submission note | this file: setup, closure rule, audit design and rationale, and the six checks |
 
+The bundle also carries `dags/dataexpert_day1/__init__.py`, `env.py` and
+`warehouse.py`: unmodified lab modules the DAGs reuse (the brief asks you to
+reuse the lab's Snowflake connection, and `reload_env` is the `.env` hot-reload
+callback). They are included only so the archive imports and tests standalone —
+if you overlay this onto the lab repo, skip them; the lab's copies are identical.
+No credentials are in them; both read from the environment.
+
 ## What was built
 
 | File | Role |
