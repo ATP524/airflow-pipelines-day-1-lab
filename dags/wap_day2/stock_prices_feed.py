@@ -55,6 +55,12 @@ MARKET_CLOSURES = {
 PRICE_PLACES = Decimal("0.000001")
 VOLUME_PLACES = Decimal("0.000001")
 
+# The US regular session closes at 16:00 ET — 20:00 UTC in summer, 21:00 UTC in
+# winter — and bars are published after the close. A date is "final" from 22:00
+# UTC, which covers both. Asking the provider for a date before this is a
+# guaranteed refusal (HTTP 403), not a data fault.
+SESSION_FINAL_UTC_HOUR = 22
+
 
 class FeedError(ValueError):
     """The provider answered, but not usefully. Never retried as transient."""
@@ -65,6 +71,18 @@ def is_trading_day(day):
     if day.weekday() >= 5:
         return False
     return day.isoformat() not in MARKET_CLOSURES
+
+
+def session_is_final(day, now=None):
+    """True once the regular session for ``day`` has closed and bars exist.
+
+    The ticker DAG publishes at 00:00 UTC for the same date, hours before the
+    session opens; that date is not due yet, so the price DAG defers it rather
+    than asking the provider for bars that cannot exist.
+    """
+    now = now or datetime.now(timezone.utc)
+    cutoff = datetime(day.year, day.month, day.day, SESSION_FINAL_UTC_HOUR, tzinfo=timezone.utc)
+    return now >= cutoff
 
 
 def fetch_daily_bars(day, api_key, session=None, sleep=time.sleep):

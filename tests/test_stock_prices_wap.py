@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from wap_day2 import stock_prices, stock_prices_audit, stock_prices_feed
 from wap_day2.assets import STOCK_TICKERS_PUBLISHED
-from wap_day2.stock_prices_wap_dag import resolve_events, resolve_manual
+from wap_day2.stock_prices_wap_dag import defer_reason, resolve_events, resolve_manual
 
 DAY = dt.date(2026, 12, 11)
 SNAPSHOT = 6368881082075332268
@@ -111,6 +111,25 @@ BARS = [
 
 
 class FeedTests(unittest.TestCase):
+    def test_a_session_is_final_only_after_the_close_and_publication(self):
+        monday = dt.date(2026, 12, 14)
+        before_close = dt.datetime(2026, 12, 14, 10, 0, tzinfo=dt.timezone.utc)
+        after_close = dt.datetime(2026, 12, 14, 22, 0, tzinfo=dt.timezone.utc)
+        self.assertFalse(stock_prices_feed.session_is_final(monday, now=before_close))
+        self.assertTrue(stock_prices_feed.session_is_final(monday, now=after_close))
+        self.assertTrue(stock_prices_feed.session_is_final(monday, now=dt.datetime(2026, 12, 15, tzinfo=dt.timezone.utc)))
+
+    def test_the_midnight_ticker_event_defers_a_trading_day_that_has_not_opened(self):
+        # Reproduces the 2026-12-14 00:02 UTC failure: ticker publish fires at
+        # 00:00 for the same date; the price DAG must defer, not ask and get 403.
+        monday = dt.date(2026, 12, 14)
+        at_midnight = dt.datetime(2026, 12, 14, 0, 2, 32, tzinfo=dt.timezone.utc)
+        self.assertEqual(defer_reason(monday, now=at_midnight), "session not final yet")
+        self.assertIsNone(defer_reason(monday, now=dt.datetime(2026, 12, 14, 23, 0, tzinfo=dt.timezone.utc)))
+
+    def test_a_weekend_still_defers_as_a_market_closure(self):
+        self.assertEqual(defer_reason(dt.date(2026, 12, 13)), "market closure")
+
     def test_matching_reports_counts_and_sample(self):
         report = stock_prices_feed.match_bars(BARS, ["AAPL", "BRK.B", "MISSING"], DAY)
         self.assertEqual((report["eligible"], report["returned"], report["matched"]), (3, 2, 2))

@@ -27,6 +27,7 @@ import pendulum
 from airflow.sdk import dag, get_current_context, task
 
 from dataexpert_day1.env import reload_env
+from wap_day2 import stock_prices_feed
 from wap_day2.assets import STOCK_TICKERS_PUBLISHED
 
 DAG_OPTIONS = {
@@ -97,6 +98,21 @@ def resolve_events(context):
     return [item for _, item in sorted(latest.values(), key=lambda pair: pair[1]["date"])]
 
 
+def defer_reason(day, now=None):
+    """Why this date should not be fetched now, or None when it is due.
+
+    A market closure is a no-op by design. A trading date whose session has not
+    closed yet is not due: the ticker DAG publishes at 00:00 UTC for the same
+    date, hours before the market opens, so fetching would be refused by the
+    provider (HTTP 403). Deferring keeps that out of the failure path.
+    """
+    if not stock_prices_feed.is_trading_day(day):
+        return "market closure"
+    if not stock_prices_feed.session_is_final(day, now):
+        return "session not final yet"
+    return None
+
+
 def resolve_manual(conf):
     """A manual run must state date, target, and snapshot. No fallbacks."""
     required = ("date", "target", "snapshot_id")
@@ -135,8 +151,11 @@ def dataexpert_stock_prices_wap():
         with connect() as conn:
             for item in spec["items"]:
                 day = date.fromisoformat(item["date"])
-                if not stock_prices_feed.is_trading_day(day):
-                    results.append({**item, "closure": True, "rows": 0})
+                reason = defer_reason(day)
+                if reason:
+                    print(f"{day}: {reason}; not fetched")
+                    results.append({**item, "closure": reason == "market closure",
+                                    "skip": reason, "rows": 0})
                     continue
 
                 stock_prices.wait_for_snapshot(conn, item["target"], item["snapshot_id"], day)
@@ -170,8 +189,8 @@ def dataexpert_stock_prices_wap():
         results = []
         with connect() as conn:
             for item in written["items"]:
-                if item.get("closure"):
-                    results.append({**item, "skipped": "market closure"})
+                if item.get("skip") or item.get("closure"):
+                    results.append({**item, "skipped": item.get("skip") or "market closure"})
                     continue
                 results.append(stock_prices_audit.audit(
                     conn, item["stage"], date.fromisoformat(item["date"]), item["snapshot_id"],

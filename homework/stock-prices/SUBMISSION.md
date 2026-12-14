@@ -38,7 +38,7 @@ No credentials are in them; both read from the environment.
 | `dags/wap_day2/stock_prices.py` | Layer 3: universe read at snapshot, staging, transactional publish |
 | `dags/wap_day2/stock_prices_wap_dag.py` | Layer 4: asset scheduling, event resolution, task wiring |
 | `sql/stock_prices_wap_setup.sql` | `STOCK_PRICES_PUBLISHED` DDL |
-| `tests/test_stock_prices_wap.py` | 41 offline tests |
+| `tests/test_stock_prices_wap.py` | 44 offline tests |
 
 Imports point one way only: source → rules → pipeline → orchestration. Nothing in
 layers 1–3 imports Airflow.
@@ -65,7 +65,7 @@ uv pip install --python .venv/bin/python pytest   # or: python -m ensurepip && p
 PYTHONPATH=dags python -m pytest -q tests/test_stock_prices_wap.py
 ```
 
-Expected: `41 passed` (run with pytest 9.2.0 in the lab venv).
+Expected: `44 passed` (run with pytest 9.2.0 in the lab venv).
 
 ## Cross-DAG contract
 
@@ -106,6 +106,12 @@ A date is a closure only if it is a weekend or listed in `MARKET_CLOSURES`
 
 - Recognised closure: explicit no-op for that date; other dates in the same run
   still process.
+- Trading day whose session has **not yet closed**: deferred, not fetched. The
+  upstream DAG publishes at 00:00 UTC for the same date, hours before the open,
+  and the provider refuses a request for a session that has not happened
+  (HTTP 403). `write` skips the date with `"session not final yet"` until
+  22:00 UTC (16:00 ET close plus publication time, both DST offsets).
+  This line was added after the first scheduled midnight run hit that 403.
 - Trading day with zero bars, or zero matched rows: **failure**, never a no-op.
   An unlisted holiday therefore surfaces as an error rather than silently
   publishing nothing. The list must be extended each year.
