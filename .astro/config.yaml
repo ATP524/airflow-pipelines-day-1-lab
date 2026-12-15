@@ -1,2 +1,4 @@
+dev:
+    mode: standalone
 project:
     name: airflow-bootcamp-day-1
